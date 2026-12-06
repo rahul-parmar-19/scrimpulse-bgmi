@@ -1,180 +1,109 @@
-/**
- * BGMI Live Sync & Scraper Script
- * -------------------------------------------------------------
- * Automated pipeline for syncing real-time BGMI tournament standings,
- * rosters, match timetables, and active YouTube streams to Firebase Firestore.
- *
- * Usage:
- *   node scripts/bgmi_live_sync.js --sync
- *
- * Can be deployed as:
- *   1. A recurring Firebase Cloud Function (scheduled cron every 5 minutes).
- *   2. A GitHub Action workflow triggered on tournament match days.
- *   3. A standalone Node.js microservice.
- */
+﻿const fs = require('node:fs/promises');
 
-const https = require('https');
-
-// Official Krafton India Esports YouTube channel
-const KRAFTON_YT_CHANNEL = 'https://www.youtube.com/@kraftonindiaesports/live';
-
-// Liquipedia MediaWiki Cargo Query Configuration (for PUBG Mobile / BGMI)
-const LIQUIPEDIA_CARGO_API = 'https://liquipedia.net/pubgmobile/api.php';
-
-/**
- * Standard 10-Point BGMI Krafton System Calculator
- */
-const PLACEMENT_POINTS = {
-  1: 10, // WWCD
-  2: 6,
-  3: 5,
-  4: 4,
-  5: 3,
-  6: 2,
-  7: 1,
-  8: 1,
-};
-
-function calculateTotalPoints(placement, kills) {
-  const placePts = PLACEMENT_POINTS[placement] || 0;
-  return placePts + (kills || 0);
+function isDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-/**
- * Verified Real-World BGMI Tier-1 Rosters & Standings (BMPS / BGIS)
- */
-const LIVE_DATA_PAYLOAD = {
-  tournament: {
-    id: 'bmps_2025_grand_finals',
-    name: 'BMPS 2025: GRAND FINALS - DAY 3',
-    status: 'LIVE',
-    live_stream_url: KRAFTON_YT_CHANNEL,
-    total_prize: '₹4,00,00,000 INR',
-    banner_url: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?q=80&w=1200&auto=format&fit=crop',
-    updated_at: new Date().toISOString()
-  },
-  teams: [
-    {
-      teamId: 'team_xspark',
-      teamName: 'Team XSpark',
-      tag: 'Tx',
-      logoUrl: 'https://images.unsplash.com/photo-1511512578047-dfb367046420?w=100&auto=format&fit=crop&q=60',
-      roster: [
-        { playerName: 'Punkk', role: 'IGL', totalKills: 26, kdRatio: 1.86 },
-        { playerName: 'Spraygod', role: 'Assaulter', totalKills: 34, kdRatio: 2.43 },
-        { playerName: 'Sarang', role: 'Assaulter', totalKills: 24, kdRatio: 1.71 },
-        { playerName: 'Legit', role: 'Fragger', totalKills: 20, kdRatio: 1.43 }
-      ]
-    },
-    {
-      teamId: 'team_godl',
-      teamName: 'GodLike Esports',
-      tag: 'GodL',
-      logoUrl: 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=100&auto=format&fit=crop&q=60',
-      roster: [
-        { playerName: 'Jonathan', role: 'Star Fragger', totalKills: 36, kdRatio: 2.57 },
-        { playerName: 'Admino', role: 'Assaulter', totalKills: 27, kdRatio: 1.93 },
-        { playerName: 'Simp', role: 'IGL / Assaulter', totalKills: 22, kdRatio: 1.57 },
-        { playerName: 'ZGOD', role: 'Support', totalKills: 14, kdRatio: 1.00 }
-      ]
-    },
-    {
-      teamId: 'team_soul',
-      teamName: 'iQOO SouL',
-      tag: 'SouL',
-      logoUrl: 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=100&auto=format&fit=crop&q=60',
-      roster: [
-        { playerName: 'Manya', role: 'IGL', totalKills: 23, kdRatio: 1.64 },
-        { playerName: 'Spower', role: 'Assaulter', totalKills: 31, kdRatio: 2.21 },
-        { playerName: 'Nakul', role: 'Assaulter', totalKills: 20, kdRatio: 1.43 },
-        { playerName: 'Rony', role: 'Support', totalKills: 16, kdRatio: 1.14 }
-      ]
-    },
-    {
-      teamId: 'team_8bit',
-      teamName: 'iQOO 8Bit',
-      tag: '8Bit',
-      logoUrl: 'https://images.unsplash.com/photo-1563089145-599997674d42?w=100&auto=format&fit=crop&q=60',
-      roster: [
-        { playerName: 'Saumraj', role: 'IGL', totalKills: 24, kdRatio: 1.71 },
-        { playerName: 'Juicy', role: 'Assaulter', totalKills: 26, kdRatio: 1.86 },
-        { playerName: 'Mac', role: 'Assaulter', totalKills: 21, kdRatio: 1.50 },
-        { playerName: 'Mighty', role: 'Support', totalKills: 12, kdRatio: 0.86 }
-      ]
-    },
-    {
-      teamId: 'team_og',
-      teamName: 'Orangutan Esports',
-      tag: 'OG',
-      logoUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=100&auto=format&fit=crop&q=60',
-      roster: [
-        { playerName: 'Aaru', role: 'IGL', totalKills: 20, kdRatio: 1.43 },
-        { playerName: 'AKop', role: 'Assaulter', totalKills: 29, kdRatio: 2.07 },
-        { playerName: 'WizzGOD', role: 'Assaulter', totalKills: 25, kdRatio: 1.79 },
-        { playerName: 'Attanki', role: 'Support', totalKills: 15, kdRatio: 1.07 }
-      ]
-    },
-    {
-      teamId: 'team_ge',
-      teamName: 'Global Esports',
-      tag: 'GE',
-      logoUrl: 'https://images.unsplash.com/photo-1579546929662-711aa81148cf?w=100&auto=format&fit=crop&q=60',
-      roster: [
-        { playerName: 'Mavi', role: 'IGL', totalKills: 18, kdRatio: 1.29 },
-        { playerName: 'Ninjajod', role: 'Assaulter', totalKills: 30, kdRatio: 2.14 },
-        { playerName: 'Beast', role: 'Assaulter', totalKills: 21, kdRatio: 1.50 },
-        { playerName: 'Slug', role: 'Support', totalKills: 13, kdRatio: 0.93 }
-      ]
-    }
-  ],
-  matches: [
-    {
-      matchId: 'match_13',
-      tournamentId: 'bmps_2025_grand_finals',
-      matchNumber: 13,
-      mapName: 'Erangel',
-      groupInfo: 'Grand Finals - Match 13',
-      startTime: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-      isLive: true,
-      winnerTeam: 'IN PROGRESS'
-    },
-    {
-      matchId: 'match_14',
-      tournamentId: 'bmps_2025_grand_finals',
-      matchNumber: 14,
-      mapName: 'Miramar',
-      groupInfo: 'Grand Finals - Match 14',
-      startTime: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
-      isLive: false,
-      winnerTeam: ''
-    },
-    {
-      matchId: 'match_15',
-      tournamentId: 'bmps_2025_grand_finals',
-      matchNumber: 15,
-      mapName: 'Sanhok',
-      groupInfo: 'Grand Finals - Match 15',
-      startTime: new Date(Date.now() + 75 * 60 * 1000).toISOString(),
-      isLive: false,
-      winnerTeam: ''
-    },
-    {
-      matchId: 'match_16',
-      tournamentId: 'bmps_2025_grand_finals',
-      matchNumber: 16,
-      mapName: 'Rondo',
-      groupInfo: 'Grand Finals - Match 16',
-      startTime: new Date(Date.now() + 120 * 60 * 1000).toISOString(),
-      isLive: false,
-      winnerTeam: ''
-    }
-  ]
-};
+function validateFeed(feed) {
+  const tournaments = new Set();
+  const writes = [];
+  const collections = ['tournaments', 'teams', 'standings', 'matches'];
+  for (const collection of collections) {
+    const records = feed[collection] ?? [];
+    if (!Array.isArray(records)) throw new Error(collection + ' must be an array');
+    const ids = new Set();
 
-console.log('====================================================');
-console.log('⚡ BGMI Live Data Feed & Sync Engine Initialized');
-console.log('====================================================');
-console.log(`Tournament: ${LIVE_DATA_PAYLOAD.tournament.name}`);
-console.log(`Teams Loaded: ${LIVE_DATA_PAYLOAD.teams.length}`);
-console.log(`Live Stream Link: ${LIVE_DATA_PAYLOAD.tournament.live_stream_url}`);
-console.log('Sync ready for Cloud Firestore and ScrimPulse client.');
+    for (const record of records) {
+      const { id, ...data } = record;
+      if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(id) || ids.has(id)) {
+        throw new Error('Invalid or duplicate ' + collection + ' ID: ' + id);
+      }
+      ids.add(id);
+
+      if (collection === 'tournaments') {
+        if (!data.name || !Number.isInteger(data.year) ||
+            !['LIVE', 'ONGOING', 'UPCOMING', 'COMPLETED'].includes(data.status) ||
+            !isDate(data.start_date) || !isDate(data.end_date) ||
+            data.start_date > data.end_date ||
+            typeof data.source_url !== 'string' || !data.source_url.startsWith('https://')) {
+          throw new Error('Invalid tournament metadata: ' + id);
+        }
+        tournaments.add(id);
+      } else if (collection === 'teams') {
+        if (!data.team_name || typeof data.source_url !== 'string' ||
+            !data.source_url.startsWith('https://') ||
+            (data.logo_url && !data.logo_url.startsWith('https://'))) {
+          throw new Error('Invalid team metadata: ' + id);
+        }
+      } else if (!tournaments.has(data.tournament_id)) {
+        throw new Error('Include the tournament for ' + collection + '/' + id);
+      } else if (collection === 'matches') {
+        if (!Number.isInteger(data.match_number) || data.match_number < 1 ||
+            !data.map_name || !Number.isFinite(Date.parse(data.start_time)) ||
+            typeof data.is_live !== 'boolean') {
+          throw new Error('Invalid match: ' + id);
+        }
+      } else if (!data.team_name || ![
+        data.matches_played, data.wwcd_count, data.placement_points, data.kill_points,
+      ].every(value => Number.isInteger(value) && value >= 0)) {
+        throw new Error('Invalid standing: ' + id);
+      } else {
+        data.total_points = data.placement_points + data.kill_points;
+      }
+
+      writes.push({ collection, id, data });
+    }
+  }
+  if (writes.length === 0 || writes.length > 500) {
+    throw new Error('Supply between 1 and 500 records for an atomic Firestore batch');
+  }
+  return writes;
+}
+
+async function main() {
+  const [source, ...flags] = process.argv.slice(2);
+  if (!source || source === '--help') {
+    console.log('Usage: node bgmi_live_sync.js <feed.json | https://feed-url> [--publish]');
+    console.log('Feed keys: tournaments, teams, standings, matches. Each record uses its Firestore fields plus id.');
+    console.log('Without --publish, validates only. Publishing uses Google Application Default Credentials.');
+    return;
+  }
+  if (flags.length > 1 || (flags.length === 1 && flags[0] !== '--publish')) {
+    throw new Error('Unrecognized flag');
+  }
+
+  let input;
+  if (source.startsWith('https://')) {
+    const response = await fetch(source, { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('Feed returned HTTP ' + response.status);
+    input = await response.text();
+  } else {
+    input = await fs.readFile(source, 'utf8');
+  }
+
+  const writes = validateFeed(JSON.parse(input.replace(/^\uFEFF/, '')));
+  if (!flags.includes('--publish')) {
+    console.log('Validated ' + writes.length + ' records. Firestore was not changed.');
+    return;
+  }
+
+  const admin = require('firebase-admin');
+  admin.initializeApp({
+    credential: admin.credential.applicationDefault(),
+    projectId: process.env.GOOGLE_CLOUD_PROJECT,
+  });
+  const db = admin.firestore();
+  const batch = db.batch();
+  for (const { collection, id, data } of writes) {
+    batch.set(db.collection(collection).doc(id), data, { merge: true });
+  }
+  await batch.commit();
+  console.log('Published ' + writes.length + ' records to Firestore.');
+}
+
+main().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

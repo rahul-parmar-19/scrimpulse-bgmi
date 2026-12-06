@@ -4,7 +4,6 @@ import 'matches_event.dart';
 import 'matches_state.dart';
 import '../../../data/models/match_model.dart';
 import '../../../data/repositories/esports_repository.dart';
-import '../../../data/repositories/mock_data_generator.dart';
 
 class MatchesBloc extends Bloc<MatchesEvent, MatchesState> {
   final EsportsRepository _repository;
@@ -12,11 +11,7 @@ class MatchesBloc extends Bloc<MatchesEvent, MatchesState> {
 
   MatchesBloc({required EsportsRepository repository})
       : _repository = repository,
-        super(MatchesState(
-          status: MatchesStatus.loaded,
-          allMatches: MockDataGenerator.getMatches(),
-          filteredMatches: MockDataGenerator.getMatches(),
-        )) {
+        super(const MatchesState(status: MatchesStatus.loading)) {
     on<StartMatchesStreamEvent>(_onStartStream);
     on<UpdateMatchesListEvent>(_onUpdateMatches);
     on<FilterByMapEvent>(_onFilterByMap);
@@ -26,14 +21,11 @@ class MatchesBloc extends Bloc<MatchesEvent, MatchesState> {
     StartMatchesStreamEvent event,
     Emitter<MatchesState> emit,
   ) {
-    if (state.allMatches.isEmpty) {
-      emit(state.copyWith(status: MatchesStatus.loading));
-    }
+    emit(const MatchesState(status: MatchesStatus.loading));
 
     _matchesSubscription?.cancel();
-    _matchesSubscription = _repository
-        .getMatchesStream(event.tournamentId)
-        .listen((matches) {
+    _matchesSubscription =
+        _repository.getMatchesStream(event.tournamentId).listen((matches) {
       add(UpdateMatchesListEvent(matches));
     });
   }
@@ -74,4 +66,3 @@ class MatchesBloc extends Bloc<MatchesEvent, MatchesState> {
     return super.close();
   }
 }
-

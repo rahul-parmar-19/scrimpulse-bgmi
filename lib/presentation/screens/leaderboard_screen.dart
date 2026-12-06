@@ -3,12 +3,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_colors.dart';
 import '../../data/models/team_model.dart';
-import '../../data/repositories/mock_data_generator.dart';
+import '../../data/repositories/esports_repository.dart';
 import '../../logic/blocs/leaderboard/leaderboard_bloc.dart';
 import '../../logic/blocs/leaderboard/leaderboard_event.dart';
 import '../../logic/blocs/leaderboard/leaderboard_state.dart';
 import '../../logic/blocs/stream_overlay/stream_cubit.dart';
-import '../widgets/roster_modal_sheet.dart';
+import 'team_detail_screen.dart';
 import '../widgets/standing_row_card.dart';
 
 class LeaderboardScreen extends StatelessWidget {
@@ -16,7 +16,7 @@ class LeaderboardScreen extends StatelessWidget {
 
   const LeaderboardScreen({
     super.key,
-    this.tournamentId = MockDataGenerator.tournamentId,
+    this.tournamentId = '',
   });
 
   @override
@@ -32,8 +32,10 @@ class LeaderboardScreen extends StatelessWidget {
             );
           }
 
-          final tournament =
-              state.tournament ?? MockDataGenerator.getTournament();
+          final tournament = state.tournament;
+          if (tournament == null || tournament.id != tournamentId) {
+            return const Center(child: CircularProgressIndicator());
+          }
           final standings = state.standings;
 
           return RefreshIndicator(
@@ -62,14 +64,17 @@ class LeaderboardScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 6,
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                gradient: AppColors.liveBadgeGradient,
+                                color: tournament.isLive
+                                    ? AppColors.neonRed.withValues(alpha: 0.3)
+                                    : AppColors.surfaceElevated,
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Row(
@@ -79,7 +84,7 @@ class LeaderboardScreen extends StatelessWidget {
                                       size: 12, color: Colors.white),
                                   const SizedBox(width: 4),
                                   Text(
-                                    tournament.status.toUpperCase(),
+                                    tournament.currentStatus,
                                     style: GoogleFonts.rajdhani(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w900,
@@ -90,14 +95,15 @@ class LeaderboardScreen extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            Text(
-                              'PRIZE POOL: ${tournament.totalPrize}',
-                              style: GoogleFonts.rajdhani(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.neonYellow,
+                            if (tournament.totalPrize.isNotEmpty)
+                              Text(
+                                'PRIZE POOL: ${tournament.totalPrize}',
+                                style: GoogleFonts.rajdhani(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.neonYellow,
+                                ),
                               ),
-                            ),
                           ],
                         ),
                         const SizedBox(height: 8),
@@ -113,10 +119,13 @@ class LeaderboardScreen extends StatelessWidget {
                         const SizedBox(height: 12),
 
                         // Action Buttons: Stream Watch & Scoring System Guide
-                        Row(
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
                           children: [
-                            Expanded(
-                              child: ElevatedButton.icon(
+                            if (tournament.isLive &&
+                                tournament.liveStreamUrl.isNotEmpty)
+                              ElevatedButton.icon(
                                 onPressed: () => _showStreamPrompt(
                                     context, tournament.liveStreamUrl),
                                 style: ElevatedButton.styleFrom(
@@ -139,8 +148,6 @@ class LeaderboardScreen extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 10),
                             OutlinedButton.icon(
                               onPressed: () =>
                                   _showScoringSystemDialog(context),
@@ -171,10 +178,11 @@ class LeaderboardScreen extends StatelessWidget {
                 ),
 
                 // Table Header Column Labels
-                SliverPersistentHeader(
-                  pinned: true,
-                  delegate: _TableHeaderDelegate(),
-                ),
+                if (standings.isNotEmpty)
+                  SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _TableHeaderDelegate(),
+                  ),
 
                 // Standings List
                 if (standings.isEmpty)
@@ -187,7 +195,7 @@ class LeaderboardScreen extends StatelessWidget {
                               size: 48, color: AppColors.textMuted),
                           const SizedBox(height: 12),
                           Text(
-                            'No points recorded yet',
+                            'Standings are unavailable for this tournament.',
                             style: GoogleFonts.inter(
                                 color: AppColors.textSecondary),
                           ),
@@ -202,11 +210,13 @@ class LeaderboardScreen extends StatelessWidget {
                         final standing = standings[index];
                         return StandingRowCard(
                           standing: standing,
-                          onTap: () {
-                            // Find matching mock or real team
-                            final teams = MockDataGenerator.getTeams();
+                          onTap: () async {
+                            // Find matching live Firestore/cached team first
+                            final repo = context.read<EsportsRepository>();
+                            final teams = await repo.watchTeams().first;
                             final team = teams.firstWhere(
                               (t) =>
+                                  t.teamId == standing.teamId ||
                                   t.teamName.toLowerCase().contains(
                                       standing.teamName.toLowerCase()) ||
                                   standing.teamName
@@ -217,10 +227,16 @@ class LeaderboardScreen extends StatelessWidget {
                                 teamName: standing.teamName,
                                 tag: '',
                                 logoUrl: standing.teamLogoUrl,
-                                roster: const [],
+                                activeRoster: const [],
                               ),
                             );
-                            RosterModalSheet.show(context, team);
+                            if (context.mounted) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => TeamDetailScreen(team: team),
+                                ),
+                              );
+                            }
                           },
                         );
                       },

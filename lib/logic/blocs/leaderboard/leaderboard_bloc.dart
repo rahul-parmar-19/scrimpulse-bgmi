@@ -3,7 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'leaderboard_event.dart';
 import 'leaderboard_state.dart';
 import '../../../data/repositories/esports_repository.dart';
-import '../../../data/repositories/mock_data_generator.dart';
 
 class LeaderboardBloc extends Bloc<LeaderboardEvent, LeaderboardState> {
   final EsportsRepository _repository;
@@ -12,11 +11,7 @@ class LeaderboardBloc extends Bloc<LeaderboardEvent, LeaderboardState> {
 
   LeaderboardBloc({required EsportsRepository repository})
       : _repository = repository,
-        super(LeaderboardState(
-          status: LeaderboardStatus.loaded,
-          tournament: MockDataGenerator.getTournament(),
-          standings: MockDataGenerator.getStandings(),
-        )) {
+        super(const LeaderboardState(status: LeaderboardStatus.loading)) {
     on<StartLeaderboardStreamEvent>(_onStartStream);
     on<UpdateStandingsEvent>(_onUpdateStandings);
     on<UpdateTournamentEvent>(_onUpdateTournament);
@@ -27,9 +22,7 @@ class LeaderboardBloc extends Bloc<LeaderboardEvent, LeaderboardState> {
     StartLeaderboardStreamEvent event,
     Emitter<LeaderboardState> emit,
   ) {
-    if (state.standings.isEmpty) {
-      emit(state.copyWith(status: LeaderboardStatus.loading));
-    }
+    emit(const LeaderboardState(status: LeaderboardStatus.loading));
 
     _standingsSubscription?.cancel();
     _tournamentSubscription?.cancel();
@@ -40,9 +33,8 @@ class LeaderboardBloc extends Bloc<LeaderboardEvent, LeaderboardState> {
       add(UpdateTournamentEvent(tournament));
     });
 
-    _standingsSubscription = _repository
-        .getStandingsStream(event.tournamentId)
-        .listen((standings) {
+    _standingsSubscription =
+        _repository.getStandingsStream(event.tournamentId).listen((standings) {
       add(UpdateStandingsEvent(standings));
     });
   }
@@ -80,4 +72,3 @@ class LeaderboardBloc extends Bloc<LeaderboardEvent, LeaderboardState> {
     return super.close();
   }
 }
-

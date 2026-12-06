@@ -1,0 +1,15 @@
+{
+  "name": "scrimpulse-scripts",
+  "version": "1.0.0",
+  "description": "Liquipedia 2026 Roster Scraper and Firestore Ingestion Pipeline for ScrimPulse BGMI",
+  "main": "sync_rosters_2026.js",
+  "scripts": {
+    "sync:all": "node sync_all_bgmi_history.js",
+    "sync:teams": "node sync_all_bgmi_history.js --teams",
+    "sync:tournaments": "node sync_all_bgmi_history.js --tournaments"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "firebase-admin": "^12.0.0"
+  }
+}

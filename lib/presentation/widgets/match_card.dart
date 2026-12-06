@@ -29,7 +29,7 @@ class MatchCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: match.isLive
-              ? AppColors.neonRed.withOpacity(0.6)
+              ? AppColors.neonRed.withValues(alpha: 0.6)
               : AppColors.surfaceBorder,
           width: match.isLive ? 1.4 : 1.0,
         ),
@@ -41,14 +41,18 @@ class MatchCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
               color: match.isLive
-                  ? AppColors.neonRed.withOpacity(0.12)
+                  ? AppColors.neonRed.withValues(alpha: 0.12)
                   : AppColors.surfaceElevated,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(11)),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 6,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     Text(
                       'MATCH ${match.matchNumber}',
@@ -56,16 +60,18 @@ class MatchCard extends StatelessWidget {
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.0,
-                        color: match.isLive ? AppColors.neonRed : AppColors.neonYellow,
+                        color: match.isLive
+                            ? AppColors.neonRed
+                            : AppColors.neonYellow,
                       ),
                     ),
-                    const SizedBox(width: 8),
                     MapBadge(mapName: match.mapName),
                   ],
                 ),
                 if (match.isLive)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
                       color: AppColors.neonRed,
                       borderRadius: BorderRadius.circular(4),
@@ -73,7 +79,8 @@ class MatchCard extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.fiber_manual_record, size: 8, color: Colors.white),
+                        const Icon(Icons.fiber_manual_record,
+                            size: 8, color: Colors.white),
                         const SizedBox(width: 4),
                         Text(
                           'LIVE NOW',
@@ -121,38 +128,33 @@ class MatchCard extends StatelessWidget {
                       if (match.winnerTeam.isNotEmpty)
                         Row(
                           children: [
-                            const Icon(Icons.emoji_events, size: 14, color: AppColors.goldWWCD),
+                            const Icon(Icons.emoji_events,
+                                size: 14, color: AppColors.goldWWCD),
                             const SizedBox(width: 4),
-                            Text(
+                            Expanded(
+                                child: Text(
                               'WWCD: ${match.winnerTeam}',
                               style: GoogleFonts.rajdhani(
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.goldWWCD,
                               ),
-                            ),
+                            )),
                           ],
                         )
-                      else
-                        Text(
-                          '16 Teams • 64 Players • Erangel Classic Format',
-                          style: GoogleFonts.inter(
-                            fontSize: 11,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
                     ],
                   ),
                 ),
 
                 // Action Button
-                if (match.isLive)
+                if (match.isLive && onWatchLiveTap != null)
                   ElevatedButton.icon(
                     onPressed: onWatchLiveTap,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.neonRed,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -166,7 +168,7 @@ class MatchCard extends StatelessWidget {
                       ),
                     ),
                   )
-                else
+                else if (onRemindTap != null)
                   IconButton(
                     onPressed: onRemindTap,
                     icon: const Icon(
@@ -184,4 +186,3 @@ class MatchCard extends StatelessWidget {
     );
   }
 }
-

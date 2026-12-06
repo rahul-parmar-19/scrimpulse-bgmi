@@ -5,12 +5,15 @@ import 'stream_state.dart';
 class StreamCubit extends Cubit<StreamState> {
   StreamCubit() : super(const StreamState());
 
-  void openStream({required String url, StreamOverlayMode mode = StreamOverlayMode.expanded}) {
-    final videoId = YoutubePlayer.convertUrlToId(url) ?? 'dQw4w9WgXcQ';
+  void openStream(
+      {required String url,
+      StreamOverlayMode mode = StreamOverlayMode.expanded}) {
     String? resolvedId;
     final trimmed = url.trim();
 
-    if (trimmed.length == 11 && !trimmed.contains('/') && !trimmed.contains('?')) {
+    if (trimmed.length == 11 &&
+        !trimmed.contains('/') &&
+        !trimmed.contains('?')) {
       resolvedId = trimmed;
     } else {
       resolvedId = YoutubePlayer.convertUrlToId(trimmed);
@@ -46,4 +49,3 @@ class StreamCubit extends Cubit<StreamState> {
     ));
   }
 }
-

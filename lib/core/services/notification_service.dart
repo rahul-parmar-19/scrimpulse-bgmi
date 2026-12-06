@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -29,17 +28,21 @@ class NotificationService {
     }
   }
 
-  final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _localNotifications =
+      FlutterLocalNotificationsPlugin();
 
   static const String channelIdWWCD = 'scrim_pulse_wwcd_channel';
   static const String channelNameWWCD = 'Chicken Dinner Alerts';
-  static const String channelDescWWCD = 'Instant alerts when a team clutches WWCD';
+  static const String channelDescWWCD =
+      'Instant alerts when a team clutches WWCD';
 
   static const String channelIdMatch = 'scrim_pulse_match_channel';
   static const String channelNameMatch = 'Match Schedule & Start';
-  static const String channelDescMatch = 'Live match countdowns and map start alerts';
+  static const String channelDescMatch =
+      'Live match countdowns and map start alerts';
 
-  Future<void> initialize({Function(String? payload)? onNotificationClick}) async {
+  Future<void> initialize(
+      {Function(String? payload)? onNotificationClick}) async {
     // 1. Request Notification Permissions if FCM is available
     final fcm = _fcm;
     if (fcm != null) {
@@ -58,7 +61,8 @@ class NotificationService {
     }
 
     // 2. Setup Android Notification Channel
-    const androidInitSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidInitSettings =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
     const iosInitSettings = DarwinInitializationSettings(
       requestAlertPermission: true,
       requestBadgePermission: true,
@@ -81,8 +85,9 @@ class NotificationService {
     );
 
     // 3. Register High-Priority Android Notification Channels
-    final androidPlugin = _localNotifications
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final androidPlugin =
+        _localNotifications.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
 
     if (androidPlugin != null) {
       await androidPlugin.createNotificationChannel(
@@ -116,7 +121,8 @@ class NotificationService {
 
       // 5. App Opened via Notification from Background/Terminated
       FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-        debugPrint('[FCM OpenedApp] User clicked notification: ${message.data}');
+        debugPrint(
+            '[FCM OpenedApp] User clicked notification: ${message.data}');
         onNotificationClick?.call(jsonEncode(message.data));
       });
 
@@ -131,7 +137,8 @@ class NotificationService {
     final notification = message.notification;
     final data = message.data;
 
-    final isWWCD = data['type'] == 'WWCD' || (notification?.title?.contains('WWCD') ?? false);
+    final isWWCD = data['type'] == 'WWCD' ||
+        (notification?.title?.contains('WWCD') ?? false);
     final channelId = isWWCD ? channelIdWWCD : channelIdMatch;
     final channelName = isWWCD ? channelNameWWCD : channelNameMatch;
 
@@ -217,4 +224,3 @@ class NotificationService {
     }
   }
 }
-

@@ -1,8 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_colors.dart';
 import '../../data/models/standing_model.dart';
+import 'esports_logo.dart';
 
 class StandingRowCard extends StatelessWidget {
   final StandingModel standing;
@@ -40,12 +40,11 @@ class StandingRowCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
           child: Container(
-            height: 56,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: isTopThree
-                  ? rankColor.withOpacity(0.06)
-                  : AppColors.surface,
+              color:
+                  isTopThree ? rankColor.withOpacity(0.06) : AppColors.surface,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: isTopThree
@@ -74,34 +73,7 @@ class StandingRowCard extends StatelessWidget {
                 const SizedBox(width: 8),
 
                 // Team Logo
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    width: 34,
-                    height: 34,
-                    color: AppColors.surfaceElevated,
-                    child: CachedNetworkImage(
-                      imageUrl: standing.teamLogoUrl,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) => Container(
-                        color: AppColors.surfaceElevated,
-                        child: const Icon(Icons.shield, size: 16, color: AppColors.textMuted),
-                      ),
-                      errorWidget: (context, url, error) => Container(
-                        color: AppColors.surfaceElevated,
-                        child: Center(
-                          child: Text(
-                            standing.teamName.isNotEmpty ? standing.teamName[0] : 'T',
-                            style: GoogleFonts.rajdhani(
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.neonYellow,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                EsportsLogo(url: standing.teamLogoUrl, size: 34),
 
                 const SizedBox(width: 10),
 
@@ -113,50 +85,23 @@ class StandingRowCard extends StatelessWidget {
                     children: [
                       Text(
                         standing.teamName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: isTopThree ? AppColors.textPrimary : AppColors.textSecondary,
+                          color: isTopThree
+                              ? AppColors.textPrimary
+                              : AppColors.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Text(
-                            '${standing.matchesPlayed} Matches',
-                            style: GoogleFonts.inter(
-                              fontSize: 10,
-                              color: AppColors.textMuted,
-                            ),
-                          ),
-                          if (standing.wwcdCount > 0) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: AppColors.goldWWCD.withOpacity(0.18),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.emoji_events, size: 10, color: AppColors.goldWWCD),
-                                  const SizedBox(width: 2),
-                                  Text(
-                                    '${standing.wwcdCount} WWCD',
-                                    style: GoogleFonts.rajdhani(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.goldWWCD,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
+                      Text(
+                        [
+                          '${standing.matchesPlayed} matches',
+                          if (standing.wwcdCount > 0)
+                            '${standing.wwcdCount} WWCD',
+                        ].join(' · '),
+                        style: GoogleFonts.inter(
+                            fontSize: 10, color: AppColors.textMuted),
                       ),
                     ],
                   ),
@@ -202,7 +147,9 @@ class StandingRowCard extends StatelessWidget {
                         : AppColors.surfaceElevated,
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                      color: isTopThree ? rankColor.withOpacity(0.5) : AppColors.surfaceBorder,
+                      color: isTopThree
+                          ? rankColor.withOpacity(0.5)
+                          : AppColors.surfaceBorder,
                     ),
                   ),
                   child: Center(
@@ -224,4 +171,3 @@ class StandingRowCard extends StatelessWidget {
     );
   }
 }
-

@@ -5,9 +5,7 @@ import '../models/standing_model.dart';
 import '../models/team_model.dart';
 import '../models/tournament_model.dart';
 import '../../core/services/isar_service.dart';
-import '../../core/services/live_feed_service.dart';
 import '../../core/utils/scoring_calculator.dart';
-import 'mock_data_generator.dart';
 
 class EsportsRepository {
   FirebaseFirestore? get _firestore {
@@ -26,191 +24,203 @@ class EsportsRepository {
   static const String colStandings = 'standings';
   static const String colTeams = 'teams';
 
-  /// Real-time stream of the active tournament
-  Stream<TournamentModel> getActiveTournamentStream(String tournamentId) {
+  // =========================================================================
+  // TOURNAMENTS
+  // =========================================================================
+
+  Stream<List<TournamentModel>> watchTournaments() async* {
+    yield _orderTournaments(await _isarService.getCachedTournaments());
+    final firestore = _firestore;
+    if (firestore == null) return;
+
     try {
-      final firestore = _firestore;
-      if (firestore == null) {
-        return Stream.value(MockDataGenerator.getTournament());
+      await for (final snapshot
+          in firestore.collection(colTournaments).snapshots()) {
+        if (snapshot.metadata.isFromCache && snapshot.docs.isEmpty) continue;
+        final remote = snapshot.docs
+            .map(TournamentModel.fromFirestore)
+            .where((event) => !event.liveStreamUrl.contains('dQw4w9WgXcQ'));
+        final events = _orderTournaments(remote);
+        await _isarService.cacheTournaments(events);
+        yield events;
       }
-      return firestore
-          .collection(colTournaments)
-          .doc(tournamentId)
-          .snapshots()
-          .map((doc) {
-        if (!doc.exists) {
-          return MockDataGenerator.getTournament();
-        }
-        return TournamentModel.fromFirestore(doc);
-      }).handleError((error) {
-        debugPrint('[Repository] Tournament stream error: $error');
-        return MockDataGenerator.getTournament();
-      });
-    } catch (e) {
-      debugPrint('[Repository] Fallback to mock tournament: $e');
-      return Stream.value(MockDataGenerator.getTournament());
+    } catch (error) {
+      debugPrint('[Repository] Tournament feed: $error');
     }
   }
 
-  /// Real-time stream of Tournament Standings with 10-point ranking calculator
-  Stream<List<StandingModel>> getStandingsStream(String tournamentId) {
+  List<TournamentModel> _orderTournaments(Iterable<TournamentModel> remote) {
+    final events = remote.where((event) {
+      final legacySeed = event.id == 'bgis_2026_grand_finals' ||
+          event.id == 'bmps_2025_grand_finals';
+      return !legacySeed ||
+          event.sourceUrl.isNotEmpty ||
+          (event.startsOn != null && event.endsOn != null);
+    }).toList();
+    final now = DateTime.now();
+    const priority = {'LIVE': 0, 'ONGOING': 1, 'UPCOMING': 2, 'COMPLETED': 3};
+    final undated = DateTime(9999);
+    return events
+      ..sort((a, b) {
+        final first = priority[a.statusOn(now)] ?? 4;
+        final second = priority[b.statusOn(now)] ?? 4;
+        if (first != second) return first.compareTo(second);
+        if (first == 3) {
+          return (b.endsOn ?? DateTime(b.year))
+              .compareTo(a.endsOn ?? DateTime(a.year));
+        }
+        return (a.startsOn ?? undated).compareTo(b.startsOn ?? undated);
+      });
+  }
+
+  Stream<TournamentModel> watchTournament(String tournamentId) =>
+      watchTournaments()
+          .expand((events) => events.where((event) => event.id == tournamentId))
+          .distinct();
+
+  Stream<TournamentModel> getActiveTournamentStream(
+          [String tournamentId = '']) =>
+      tournamentId.isNotEmpty
+          ? watchTournament(tournamentId)
+          : watchTournaments()
+              .where((events) => events.isNotEmpty)
+              .map((events) => events.first)
+              .distinct();
+
+  // =========================================================================
+  // STANDINGS (Keyed per tournament)
+  // =========================================================================
+
+  /// Real-time stream of Tournament Standings for any tournament
+  Stream<List<StandingModel>> watchStandings(String tournamentId) async* {
+    yield await _isarService.getCachedStandings(tournamentId);
+    final firestore = _firestore;
+    if (firestore == null || tournamentId.isEmpty) return;
+
     try {
-      final firestore = _firestore;
-      if (firestore == null) {
-        return Stream.fromFuture(_fetchOfflineStandings(tournamentId));
-      }
-      return firestore
+      final query = firestore
           .collection(colStandings)
-          .where('tournament_id', isEqualTo: tournamentId)
-          .snapshots()
-          .map((snapshot) {
-        if (snapshot.docs.isEmpty) {
-          // If Firestore is empty, seed or return mock data
-          final mockList = MockDataGenerator.getStandings();
-          _isarService.cacheStandings(tournamentId, mockList);
-          return ScoringCalculator.sortAndComputeRanks(mockList);
-        }
-
+          .where('tournament_id', isEqualTo: tournamentId);
+      await for (final snapshot in query.snapshots()) {
+        if (snapshot.metadata.isFromCache && snapshot.docs.isEmpty) continue;
         final list = snapshot.docs
-            .map((doc) => StandingModel.fromFirestore(doc))
+            .where((doc) =>
+                !RegExp(r'^(bgis_2026_grand_finals_)?std_([1-9]|1[0-2])$')
+                    .hasMatch(doc.id) ||
+                tournamentId != 'bgis_2026_grand_finals')
+            .map(StandingModel.fromFirestore)
             .toList();
-
-        // Dynamically compute and sort with tie-breakers
-        final rankedList = ScoringCalculator.sortAndComputeRanks(list);
-
-        // Cache in background for offline support
-        _isarService.cacheStandings(tournamentId, rankedList);
-
-        return rankedList;
-      }).handleError((error) {
-        debugPrint('[Repository] Standings stream error: $error. Fetching offline cache.');
-        return _fetchOfflineStandings(tournamentId);
-      });
-    } catch (e) {
-      debugPrint('[Repository] Firestore unavailable, serving local cache: $e');
-      return Stream.fromFuture(_fetchOfflineStandings(tournamentId));
+        final result = ScoringCalculator.sortAndComputeRanks(list);
+        await _isarService.cacheStandings(tournamentId, result);
+        yield result;
+      }
+    } catch (error) {
+      debugPrint('[Repository] Standings feed: $error');
     }
   }
 
-  /// Fallback offline retrieval
-  Future<List<StandingModel>> _fetchOfflineStandings(String tournamentId) async {
-    final cached = await _isarService.getCachedStandings(tournamentId);
-    if (cached.isNotEmpty) {
-      return ScoringCalculator.sortAndComputeRanks(cached);
-    }
-    return ScoringCalculator.sortAndComputeRanks(MockDataGenerator.getStandings());
-  }
+  Stream<List<StandingModel>> getStandingsStream([String tournamentId = '']) =>
+      watchStandings(tournamentId);
+
+  // =========================================================================
+  // MATCHES (Keyed per tournament)
+  // =========================================================================
 
   /// Real-time stream of Tournament Matches
-  Stream<List<MatchModel>> getMatchesStream(String tournamentId) {
+  Stream<List<MatchModel>> watchMatches(String tournamentId) async* {
+    yield await _isarService.getCachedMatches(tournamentId);
+    final firestore = _firestore;
+    if (firestore == null || tournamentId.isEmpty) return;
+
     try {
-      final firestore = _firestore;
-      if (firestore == null) {
-        return Stream.fromFuture(_fetchOfflineMatches(tournamentId));
-      }
-      return firestore
+      final query = firestore
           .collection(colMatches)
-          .where('tournament_id', isEqualTo: tournamentId)
-          .orderBy('match_number', descending: false)
-          .snapshots()
-          .map((snapshot) {
-        if (snapshot.docs.isEmpty) {
-          final mockMatches = MockDataGenerator.getMatches();
-          _isarService.cacheMatches(tournamentId, mockMatches);
-          return mockMatches;
-        }
-
+          .where('tournament_id', isEqualTo: tournamentId);
+      await for (final snapshot in query.snapshots()) {
+        if (snapshot.metadata.isFromCache && snapshot.docs.isEmpty) continue;
         final list = snapshot.docs
-            .map((doc) => MatchModel.fromFirestore(doc))
+            .where((doc) =>
+                tournamentId != 'bgis_2026_grand_finals' ||
+                !RegExp(r'^(bgis_2026_grand_finals_)?match_1[3-8]$')
+                    .hasMatch(doc.id))
+            .map(MatchModel.fromFirestore)
             .toList();
-
-        _isarService.cacheMatches(tournamentId, list);
-        return list;
-      }).handleError((error) {
-        debugPrint('[Repository] Matches stream error: $error');
-        return _fetchOfflineMatches(tournamentId);
-      });
-    } catch (e) {
-      return Stream.fromFuture(_fetchOfflineMatches(tournamentId));
-    }
-  }
-
-  Future<List<MatchModel>> _fetchOfflineMatches(String tournamentId) async {
-    final cached = await _isarService.getCachedMatches(tournamentId);
-    if (cached.isNotEmpty) {
-      return cached;
-    }
-    return MockDataGenerator.getMatches();
-  }
-
-  /// Real-time stream of all participating Teams and Rosters
-  Stream<List<TeamModel>> getTeamsStream() {
-    try {
-      final firestore = _firestore;
-      if (firestore == null) {
-        return Stream.value(MockDataGenerator.getTeams());
+        final result = list
+          ..sort((a, b) => a.matchNumber.compareTo(b.matchNumber));
+        await _isarService.cacheMatches(tournamentId, result);
+        yield result;
       }
-      return firestore.collection(colTeams).snapshots().map((snapshot) {
-        if (snapshot.docs.isEmpty) {
-          return MockDataGenerator.getTeams();
+    } catch (error) {
+      debugPrint('[Repository] Matches feed: $error');
+    }
+  }
+
+  Stream<List<MatchModel>> getMatchesStream([String tournamentId = '']) =>
+      watchMatches(tournamentId);
+
+  // =========================================================================
+  // TEAMS & ROSTERS
+  // =========================================================================
+
+  Stream<List<TeamModel>> watchTeams() async* {
+    yield await _isarService.getCachedTeams();
+    final firestore = _firestore;
+    if (firestore == null) return;
+
+    try {
+      await for (final snapshot in firestore.collection(colTeams).snapshots()) {
+        if (snapshot.metadata.isFromCache && snapshot.docs.isEmpty) continue;
+        final teams = snapshot.docs
+            .where((doc) => !_isLegacyTeam(doc.data()))
+            .map(TeamModel.fromFirestore)
+            .toList();
+        await _isarService.cacheTeams(teams);
+        yield teams;
+      }
+    } catch (error) {
+      debugPrint('[Repository] Teams feed: $error');
+    }
+  }
+
+  // Original Firestore fixtures reused stock photos and unverified rosters.
+  bool _isLegacyTeam(Map<String, dynamic> data) {
+    final logo =
+        Uri.tryParse((data['logo_url'] ?? data['logoUrl'] ?? '').toString());
+    return (data['source_url'] ?? '').toString().isEmpty &&
+        logo?.host == 'images.unsplash.com';
+  }
+
+  Stream<List<TeamModel>> getTeamsStream() => watchTeams();
+
+  Stream<TeamModel> watchTeam(String teamId) async* {
+    final cached = await _isarService.getCachedTeam(teamId);
+    if (cached != null) yield cached;
+    final firestore = _firestore;
+    if (firestore == null || teamId.isEmpty) return;
+
+    try {
+      await for (final doc
+          in firestore.collection(colTeams).doc(teamId).snapshots()) {
+        final data = doc.data();
+        if (data != null && !_isLegacyTeam(data)) {
+          yield TeamModel.fromFirestore(doc);
         }
-        return snapshot.docs
-            .map((doc) => TeamModel.fromFirestore(doc))
-            .toList();
-      }).handleError((error) {
-        debugPrint('[Repository] Teams stream error: $error');
-        return MockDataGenerator.getTeams();
-      });
-    } catch (e) {
-      return Stream.value(MockDataGenerator.getTeams());
+      }
+    } catch (error) {
+      debugPrint('[Repository] Team feed: $error');
     }
   }
 
-  /// Seed initial tournament data into Firestore (convenience helper)
-  /// Seed initial tournament data into Firestore using atomic batch sync
-  Future<void> seedInitialTournamentData() async {
-    try {
-      final success = await LiveFeedService().syncToFirestore();
-      if (success) {
-        debugPrint('[Repository] Firestore batch sync completed successfully via LiveFeedService.');
-        return;
-      }
+  // =========================================================================
+  // CACHE & MAINTENANCE
+  // =========================================================================
 
-      final firestore = _firestore;
-      if (firestore == null) {
-        debugPrint('[Repository] Firestore not initialized, cannot seed.');
-        return;
-      }
-      final tournament = MockDataGenerator.getTournament();
-      await firestore
-          .collection(colTournaments)
-          .doc(tournament.id)
-          .set(tournament.toMap(), SetOptions(merge: true));
-
-      for (var standing in MockDataGenerator.getStandings()) {
-        await firestore
-            .collection(colStandings)
-            .doc(standing.id)
-            .set(standing.toMap(), SetOptions(merge: true));
-      }
-
-      for (var match in MockDataGenerator.getMatches()) {
-        await firestore
-            .collection(colMatches)
-            .doc(match.matchId)
-            .set(match.toMap(), SetOptions(merge: true));
-      }
-
-      for (var team in MockDataGenerator.getTeams()) {
-        await firestore
-            .collection(colTeams)
-            .doc(team.teamId)
-            .set(team.toMap(), SetOptions(merge: true));
-      }
-      debugPrint('[Repository] Firestore seed completed successfully.');
-    } catch (e) {
-      debugPrint('[Repository] Could not seed Firestore: $e');
+  Future<void> clearLocalCacheAndResync([String? tournamentId]) async {
+    if (tournamentId != null && tournamentId.isNotEmpty) {
+      await _isarService.clearTournamentCache(tournamentId);
+    } else {
+      await _isarService.clearCache();
     }
+    debugPrint('[Repository] Local cache invalidated on user request.');
   }
 }
-

@@ -1,75 +1,86 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_colors.dart';
 import '../../data/models/team_model.dart';
-import '../../data/repositories/mock_data_generator.dart';
-import '../widgets/roster_modal_sheet.dart';
+import '../../data/repositories/esports_repository.dart';
+import '../widgets/esports_logo.dart';
+import 'team_detail_screen.dart';
 
 class TeamRosterScreen extends StatelessWidget {
   const TeamRosterScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final teams = MockDataGenerator.getTeams();
+    return StreamBuilder<List<TeamModel>>(
+      stream: context.read<EsportsRepository>().watchTeams(),
+      builder: (context, snapshot) {
+        final teams = snapshot.data ?? const <TeamModel>[];
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'QUALIFIED TEAMS & ROSTERS',
-                    style: GoogleFonts.rajdhani(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.1,
-                      color: AppColors.textPrimary,
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          body: CustomScrollView(
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Teams & rosters',
+                        style: GoogleFonts.rajdhani(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.1,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (teams.isEmpty)
+                const SliverFillRemaining(
+                    child: Center(child: Text('Roster data unavailable')))
+              else
+                SliverPadding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      mainAxisExtent:
+                          88 + MediaQuery.textScalerOf(context).scale(44),
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final team = teams[index];
+                        return _TeamGridCard(
+                          team: team,
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => TeamDetailScreen(team: team),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                      childCount: teams.length,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Official Tier-1 BGMI Grand Finals Lineups',
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
+                ),
+              const SliverToBoxAdapter(
+                child: SizedBox(height: 80),
               ),
-            ),
+            ],
           ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: 1.15,
-              ),
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final team = teams[index];
-                  return _TeamGridCard(
-                    team: team,
-                    onTap: () => RosterModalSheet.show(context, team),
-                  );
-                },
-                childCount: teams.length,
-              ),
-            ),
-          ),
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 80),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -101,26 +112,9 @@ class _TeamGridCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.neonYellow.withOpacity(0.3)),
-                    ),
-                    child: Center(
-                      child: Text(
-                        team.tag,
-                        style: GoogleFonts.rajdhani(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.neonYellow,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const Icon(Icons.arrow_forward_ios, size: 12, color: AppColors.textMuted),
+                  EsportsLogo(url: team.logoUrl, size: 38),
+                  const Icon(Icons.arrow_forward_ios,
+                      size: 12, color: AppColors.textMuted),
                 ],
               ),
               Column(
@@ -153,4 +147,3 @@ class _TeamGridCard extends StatelessWidget {
     );
   }
 }
-

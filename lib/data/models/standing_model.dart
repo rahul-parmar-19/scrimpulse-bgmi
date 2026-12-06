@@ -52,9 +52,11 @@ class StandingModel extends Equatable {
       wwcdCount: wwcdCount ?? this.wwcdCount,
       placementPoints: placementPoints ?? this.placementPoints,
       killPoints: killPoints ?? this.killPoints,
-      totalPoints: totalPoints ?? (placementPoints != null || killPoints != null 
-          ? (placementPoints ?? this.placementPoints) + (killPoints ?? this.killPoints)
-          : this.totalPoints),
+      totalPoints: totalPoints ??
+          (placementPoints != null || killPoints != null
+              ? (placementPoints ?? this.placementPoints) +
+                  (killPoints ?? this.killPoints)
+              : this.totalPoints),
     );
   }
 
@@ -62,7 +64,8 @@ class StandingModel extends Equatable {
     final data = doc.data() as Map<String, dynamic>? ?? {};
     final placement = (data['placement_points'] as num?)?.toInt() ?? 0;
     final kills = (data['kill_points'] as num?)?.toInt() ?? 0;
-    final total = (data['total_points'] as num?)?.toInt() ?? (placement + kills);
+    final total =
+        (data['total_points'] as num?)?.toInt() ?? (placement + kills);
 
     return StandingModel(
       id: doc.id,
@@ -70,7 +73,7 @@ class StandingModel extends Equatable {
       rank: (data['rank'] as num?)?.toInt() ?? 0,
       teamId: data['team_id'] ?? '',
       teamName: data['team_name'] ?? 'Unknown Team',
-      teamLogoUrl: data['team_logo_url'] ?? '',
+      teamLogoUrl: data['team_logo_url'] ?? data['teamLogoUrl'] ?? '',
       matchesPlayed: (data['matches_played'] as num?)?.toInt() ?? 0,
       wwcdCount: (data['wwcd_count'] as num?)?.toInt() ?? 0,
       placementPoints: placement,
@@ -90,7 +93,7 @@ class StandingModel extends Equatable {
       rank: (map['rank'] as num?)?.toInt() ?? 0,
       teamId: map['team_id'] ?? '',
       teamName: map['team_name'] ?? 'Unknown Team',
-      teamLogoUrl: map['team_logo_url'] ?? '',
+      teamLogoUrl: map['team_logo_url'] ?? map['teamLogoUrl'] ?? '',
       matchesPlayed: (map['matches_played'] as num?)?.toInt() ?? 0,
       wwcdCount: (map['wwcd_count'] as num?)?.toInt() ?? 0,
       placementPoints: placement,
@@ -129,4 +132,3 @@ class StandingModel extends Equatable {
         totalPoints,
       ];
 }
-

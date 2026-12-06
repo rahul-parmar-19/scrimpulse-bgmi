@@ -24,10 +24,15 @@ class EsportsTheme {
         titleTextStyle: GoogleFonts.rajdhani(
           fontSize: 22,
           fontWeight: FontWeight.w800,
-          letterSpacing: 1.2,
+          letterSpacing: 0.3,
           color: AppColors.textPrimary,
         ),
         iconTheme: const IconThemeData(color: AppColors.neonYellow),
+      ),
+      navigationBarTheme: const NavigationBarThemeData(
+        backgroundColor: AppColors.surface,
+        indicatorColor: AppColors.surfaceBorder,
+        height: 66,
       ),
       cardTheme: CardThemeData(
         color: AppColors.surface,

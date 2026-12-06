@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'core/constants/app_colors.dart';
 import 'core/services/isar_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/esports_theme.dart';
@@ -13,35 +14,22 @@ import 'logic/blocs/matches/matches_bloc.dart';
 import 'logic/blocs/stream_overlay/stream_cubit.dart';
 import 'presentation/screens/home_dashboard_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Set immersive dark status and navigation bars for esports aesthetics
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Color(0xFF090B0E),
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
-
-  // Render the Flutter UI immediately so the user never sees a black screen!
-  runApp(const ScrimPulseApp());
-
-  // Initialize Firebase and background services asynchronously without blocking the first frame
-  _initServices();
-}
-
-void _initServices() {
-  Firebase.initializeApp().then((_) {
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    systemNavigationBarColor: AppColors.background,
+  ));
+  try {
+    await Firebase.initializeApp();
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     NotificationService().initialize();
-  }).catchError((e) {
-    debugPrint('[Firebase Init Note] Running in offline/fallback mode: $e');
-  });
-
-  IsarService().init();
+  } catch (error) {
+    debugPrint('[Firebase] Initialization failed: $error');
+  }
+  await IsarService().init();
+  runApp(const ScrimPulseApp());
 }
 
 class ScrimPulseApp extends StatelessWidget {
